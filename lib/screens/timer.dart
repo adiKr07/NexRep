@@ -20,8 +20,10 @@ class CircularTimerWidget extends StatelessWidget {
     return AnimatedBuilder(
       animation: timerSession,
       builder: (context, child) {
-        final isEditable = !timerSession.isRunning &&
-            timerSession.remaining == timerSession.totalDuration;
+        final isEditable =
+            !timerSession.isRunning &&
+            (timerSession.remaining == timerSession.totalDuration ||
+                timerSession.isFinished);
         final totalMs = timerSession.totalDuration.inMilliseconds;
         final fraction = totalMs == 0
             ? 0.0
@@ -62,7 +64,7 @@ class CircularTimerWidget extends StatelessWidget {
                             ':',
                             style: TextStyle(
                               fontSize: 48,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w400,
                               color: colorScheme.onSurface,
                             ),
                           ),
@@ -192,7 +194,7 @@ class _DraggableTimeDigitsState extends State<_DraggableTimeDigits> {
           widget.value,
           style: TextStyle(
             fontSize: 48,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w400,
             fontFeatures: const [FontFeature.tabularFigures()],
             color: widget.enabled ? colorScheme.primary : colorScheme.onSurface,
           ),

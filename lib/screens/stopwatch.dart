@@ -25,7 +25,7 @@ class StopwatchWidget extends StatelessWidget {
               _format(stopwatchSession.elapsed),
               style: TextStyle(
                 fontSize: 56,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w400,
                 fontFeatures: const [FontFeature.tabularFigures()],
                 color: colorScheme.onSurface,
                 letterSpacing: 2,

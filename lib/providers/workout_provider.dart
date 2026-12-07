@@ -1,7 +1,8 @@
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/foundation.dart';
 import 'package:fitmeadi/models/workout_mod.dart';
 
+import '../data/app_database.dart';
 import '../exerciselist.dart'; // for MuscleGrps and eachMuscleExercises
 
 // Pairs an individual set with its date for the history view
@@ -10,60 +11,73 @@ class ExerciseHistoryRow {
   final WorkoutSet set;
   final DateTime date;
 
-  ExerciseHistoryRow({required this.entry, required this.set, required this.date});
+  ExerciseHistoryRow({
+    required this.entry,
+    required this.set,
+    required this.date,
+  });
 }
+
 class VolumePoint {
   final DateTime date;
   final double volume;
   VolumePoint(this.date, this.volume);
 }
-class WorkoutManager {
+
+class WorkoutManager extends ChangeNotifier {
   final List<Workout> _workouts = [];
-  static const String _storageKey = 'workouts';
 
   List<Workout> get workouts => _workouts;
 
   Future<void> loadWorkouts() async {
-    final pref = await SharedPreferences.getInstance();
-    final savedString = pref.getString(_storageKey);
-    if (savedString == null) return;
-    final decoded = jsonDecode(savedString) as List;
+    final savedWorkouts = await appDatabase.readWorkoutPayloads();
     _workouts.clear();
-    _workouts.addAll(decoded.map((w) => Workout.fromJson(w)));
+    _workouts.addAll(
+      savedWorkouts.map(
+        (payload) => Workout.fromJson(
+          jsonDecode(payload) as Map<String, dynamic>,
+        ),
+      ),
+    );
+    notifyListeners();
   }
   // ---- Overall analytics ----
 
   int get totalWorkouts => _workouts.length;
 
   int get totalSets => _workouts.fold(
-        0,
-        (sum, w) => sum + w.exercises.fold(0, (s, e) => s + e.sets.length),
-      );
+    0,
+    (sum, w) => sum + w.exercises.fold(0, (s, e) => s + e.sets.length),
+  );
 
   int get totalReps => _workouts.fold(
-        0,
-        (sum, w) => sum +
-            w.exercises.fold(
-              0,
-              (s, e) => s + e.sets.fold(0, (s2, set) => s2 + set.reps),
-            ),
-      );
+    0,
+    (sum, w) =>
+        sum +
+        w.exercises.fold(
+          0,
+          (s, e) => s + e.sets.fold(0, (s2, set) => s2 + set.reps),
+        ),
+  );
 
   double get totalVolume => _workouts.fold(
-        0.0,
-        (sum, w) => sum +
-            w.exercises.fold(
-              0.0,
-              (s, e) => s + e.sets.fold(0.0, (s2, set) => s2 + set.reps * set.weight),
-            ),
-      );
+    0.0,
+    (sum, w) =>
+        sum +
+        w.exercises.fold(
+          0.0,
+          (s, e) =>
+              s + e.sets.fold(0.0, (s2, set) => s2 + set.reps * set.weight),
+        ),
+  );
 
   // Volume per workout day, sorted oldest -> newest (for the trend chart)
   List<VolumePoint> getVolumeTrend() {
     final points = _workouts.map((w) {
       final vol = w.exercises.fold<double>(
         0,
-        (sum, e) => sum + e.sets.fold<double>(0, (s, set) => s + set.reps * set.weight),
+        (sum, e) =>
+            sum + e.sets.fold<double>(0, (s, set) => s + set.reps * set.weight),
       );
       return VolumePoint(w.date, vol);
     }).toList();
@@ -98,6 +112,31 @@ class WorkoutManager {
     return result;
   }
 
+  Map<MuscleGrps, double> getWorkoutMuscleVolumes(Workout workout) {
+    final result = <MuscleGrps, double>{};
+    for (final exercise in workout.exercises) {
+      final group = _groupForExercise(exercise.exerciseName);
+      if (group == null) continue;
+
+      final volume = exercise.sets.fold<double>(
+        0,
+        (sum, set) => sum + set.reps * set.weight,
+      );
+      result[group] = (result[group] ?? 0) + volume;
+    }
+    return result;
+  }
+
+  Map<MuscleGrps, int> getWorkoutMuscleSetCounts(Workout workout) {
+    final result = <MuscleGrps, int>{};
+    for (final exercise in workout.exercises) {
+      final group = _groupForExercise(exercise.exerciseName);
+      if (group == null) continue;
+      result[group] = (result[group] ?? 0) + exercise.sets.length;
+    }
+    return result;
+  }
+
   Future<ExerciseEntry> addSetToExercise(
     String exerciseName,
     ExerciseEntry? entry,
@@ -106,24 +145,26 @@ class WorkoutManager {
     final today = DateTime.now();
 
     Workout? targetWorkout;
-    for(final w in _workouts){
-      if (w.date.year == today.year && w.date.month == today.month && w.date.day == today.day) {
+    for (final w in _workouts) {
+      if (w.date.year == today.year &&
+          w.date.month == today.month &&
+          w.date.day == today.day) {
         targetWorkout = w;
         break;
       }
     }
-    if(targetWorkout == null){
-      targetWorkout = Workout(date: today,exercises: []);
+    if (targetWorkout == null) {
+      targetWorkout = Workout(date: today, exercises: []);
       _workouts.add(targetWorkout);
     }
 
     ExerciseEntry? targetEntry;
 
-    for( final e in targetWorkout.exercises){
+    for (final e in targetWorkout.exercises) {
       if (e.exerciseName == exerciseName) {
         targetEntry = e;
         break;
-      }    
+      }
     }
 
     if (targetEntry == null) {
@@ -131,45 +172,77 @@ class WorkoutManager {
       targetWorkout.exercises.add(targetEntry);
     }
 
-    targetEntry.sets
-      .add(newSet);
+    targetEntry.sets.add(newSet);
 
     await saveWorkouts();
     return targetEntry;
   }
 
   Map<double, int> getMaxRepsPerWeight(String exerciseName) {
-  final result = <double, int>{};
-  for (final workout in _workouts) {
-    for (final entry in workout.exercises) {
-      if (entry.exerciseName == exerciseName) {
-        for (final set in entry.sets) {
-          if (!result.containsKey(set.weight) || set.reps > result[set.weight]!) {
-            result[set.weight] = set.reps;
+    final result = <double, int>{};
+    for (final workout in _workouts) {
+      for (final entry in workout.exercises) {
+        if (entry.exerciseName == exerciseName) {
+          for (final set in entry.sets) {
+            if (!result.containsKey(set.weight) ||
+                set.reps > result[set.weight]!) {
+              result[set.weight] = set.reps;
+            }
           }
         }
       }
     }
+    return result;
   }
-  return result;
-}
 
   Future<void> saveWorkouts() async {
-    final pre = await SharedPreferences.getInstance();
-    final encoded = jsonEncode(_workouts.map((w) => w.toJson()).toList());
-    await pre.setString(_storageKey, encoded);
+    final encoded = _workouts.map((workout) => jsonEncode(workout.toJson()));
+    await appDatabase.replaceWorkoutPayloads(encoded);
+    notifyListeners();
+  }
+
+  Future<void> addCompletedWorkout(Workout workout) async {
+    _workouts.add(workout);
+    try {
+      await saveWorkouts();
+    } catch (_) {
+      _workouts.remove(workout);
+      rethrow;
+    }
+  }
+
+  Future<void> updateWorkout(Workout original, Workout updated) async {
+    final index = _workouts.indexOf(original);
+    if (index < 0) {
+      throw StateError('The workout no longer exists in workout history.');
+    }
+
+    _workouts[index] = updated;
+    try {
+      await saveWorkouts();
+    } catch (_) {
+      _workouts[index] = original;
+      rethrow;
+    }
   }
 
   List<Workout> getWorkoutsForDate(DateTime date) {
-    return _workouts.where((w) =>
-        w.date.year == date.year &&
-        w.date.month == date.month &&
-        w.date.day == date.day).toList();
+    return _workouts
+        .where(
+          (w) =>
+              w.date.year == date.year &&
+              w.date.month == date.month &&
+              w.date.day == date.day,
+        )
+        .toList();
   }
+
   ExerciseEntry? getTodaysEntryFor(String exerciseName) {
     final today = DateTime.now();
     for (final w in _workouts) {
-      if (w.date.year == today.year && w.date.month == today.month && w.date.day == today.day) {
+      if (w.date.year == today.year &&
+          w.date.month == today.month &&
+          w.date.day == today.day) {
         for (final e in w.exercises) {
           if (e.exerciseName == exerciseName) return e;
         }
@@ -177,12 +250,18 @@ class WorkoutManager {
     }
     return null;
   }
-  Future<void> logExercise(String exerciseName, List<WorkoutSet> newSets) async {
+
+  Future<void> logExercise(
+    String exerciseName,
+    List<WorkoutSet> newSets,
+  ) async {
     final today = DateTime.now();
 
     Workout? targetWorkout;
     for (final w in _workouts) {
-      if (w.date.year == today.year && w.date.month == today.month && w.date.day == today.day) {
+      if (w.date.year == today.year &&
+          w.date.month == today.month &&
+          w.date.day == today.day) {
         targetWorkout = w;
         break;
       }
@@ -212,7 +291,10 @@ class WorkoutManager {
   }
 
   // Overwrite the sets on an already-known entry (editing a specific day's log)
-  Future<void> updateEntrySets(ExerciseEntry entry, List<WorkoutSet> newSets) async {
+  Future<void> updateEntrySets(
+    ExerciseEntry entry,
+    List<WorkoutSet> newSets,
+  ) async {
     entry.sets
       ..clear()
       ..addAll(newSets);
@@ -235,7 +317,9 @@ class WorkoutManager {
       for (final entry in workout.exercises) {
         if (entry.exerciseName == exerciseName) {
           for (final set in entry.sets) {
-            result.add(ExerciseHistoryRow(entry: entry, set: set, date: workout.date));
+            result.add(
+              ExerciseHistoryRow(entry: entry, set: set, date: workout.date),
+            );
           }
         }
       }
@@ -255,7 +339,11 @@ class WorkoutManager {
   }
 
   // Edit one specific historical set's reps/weight in place
-  Future<void> updateSet(WorkoutSet set, {required int reps, required double weight}) async {
+  Future<void> updateSet(
+    WorkoutSet set, {
+    required int reps,
+    required double weight,
+  }) async {
     set.reps = reps;
     set.weight = weight;
     await saveWorkouts();

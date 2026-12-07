@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'timer_session.dart';
 import 'stopwatch_session.dart';
+import '../providers/workout_session.dart';
 import 'timer_screen.dart';
 import 'stopwatch_screen.dart';
+import 'workout_screen.dart';
 import '../theme/app_colors.dart';
-
 
 class MiniSessionBar extends StatelessWidget {
   const MiniSessionBar({super.key});
@@ -21,16 +22,34 @@ class MiniSessionBar extends StatelessWidget {
     return '$m:$s';
   }
 
+  String _formatWorkout(Duration d) {
+    final h = d.inHours.toString().padLeft(2, '0');
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$h:$m:$s';
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([timerSession, stopwatchSession]),
+      animation: Listenable.merge([
+        timerSession,
+        stopwatchSession,
+        workoutSession,
+      ]),
       builder: (context, child) {
-        final colorScheme = Theme.of(context).colorScheme;
-
         Widget? content;
 
-        if (timerSession.isActive) {
+        if (workoutSession.isActive) {
+          content = _BarContent(
+            icon: Icons.fitness_center,
+            label: _formatWorkout(workoutSession.elapsed),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const WorkoutScreen()),
+            ),
+          );
+        } else if (timerSession.isActive) {
           content = _BarContent(
             icon: Icons.hourglass_bottom,
             label: _formatTimer(timerSession.remaining),
@@ -66,7 +85,6 @@ class MiniSessionBar extends StatelessWidget {
           );
         }
 
-        
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 200),
           child: content == null
@@ -91,27 +109,25 @@ class MiniSessionBar extends StatelessWidget {
 class _BarContent extends StatelessWidget {
   final IconData icon;
   final String label;
-  final bool isRunning;
   final VoidCallback onTap;
-  final VoidCallback onPlayPause;
+  final bool? isRunning;
+  final VoidCallback? onPlayPause;
 
   const _BarContent({
     required this.icon,
     required this.label,
-    required this.isRunning,
     required this.onTap,
-    required this.onPlayPause,
+    this.isRunning,
+    this.onPlayPause,
   });
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(28),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(15,0,0,0),
+        padding: const EdgeInsets.fromLTRB(15, 0, 0, 0),
         child: Row(
           children: [
             Icon(icon, color: Colors.white, size: 20),
@@ -120,21 +136,22 @@ class _BarContent extends StatelessWidget {
               label,
               style: TextStyle(
                 color: Colors.white,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w400,
                 fontFeatures: const [FontFeature.tabularFigures()],
                 fontSize: 16,
               ),
             ),
             const SizedBox(width: 16),
-            IconButton(
-              icon: Icon(
-                isRunning ? Icons.pause : Icons.play_arrow,
-                color: Colors.white,
+            if (onPlayPause != null)
+              IconButton(
+                icon: Icon(
+                  isRunning == true ? Icons.pause : Icons.play_arrow,
+                  color: Colors.white,
+                ),
+                onPressed: onPlayPause,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
               ),
-              onPressed: onPlayPause,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-            ),
           ],
         ),
       ),

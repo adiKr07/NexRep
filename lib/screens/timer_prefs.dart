@@ -1,15 +1,11 @@
-import 'package:shared_preferences/shared_preferences.dart';
+import '../data/app_database.dart';
 
 class TimerPrefs {
   static const String _key = 'last_timer_seconds';
 
-  static Future<int> getLastDurationSeconds() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt(_key) ?? 60; // default 60s if never set before
-  }
+  static Future<int> getLastDurationSeconds() async =>
+      await appDatabase.readInt(_key) ?? 60;
 
-  static Future<void> setLastDurationSeconds(int seconds) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_key, seconds);
-  }
+  static Future<void> setLastDurationSeconds(int seconds) =>
+      appDatabase.writeInt(_key, seconds);
 }

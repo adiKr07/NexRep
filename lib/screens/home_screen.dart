@@ -2,11 +2,22 @@ import 'package:flutter/material.dart';
 import 'workout_screen.dart';
 import 'exercise_log_screen.dart';
 import 'package:fitmeadi/providers/workout_provider.dart';
+import 'package:fitmeadi/providers/workout_session.dart';
 import 'package:fitmeadi/exerciselist.dart';
 
 const List<String> _monthNames = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December'
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 const List<String> _dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -28,7 +39,6 @@ class _HomeScreenState extends State<HomeScreen> {
     weekStart = _mondayOf(selectedDate);
   }
 
-  
   DateTime _mondayOf(DateTime date) {
     final cleanDate = DateTime(date.year, date.month, date.day);
     return cleanDate.subtract(Duration(days: cleanDate.weekday - 1));
@@ -60,13 +70,9 @@ class _HomeScreenState extends State<HomeScreen> {
         .toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Home'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Home'), centerTitle: true),
       body: Column(
         children: [
-          
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
@@ -104,7 +110,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 return GestureDetector(
                   onTap: () => _selectDate(date),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: isSelected
                           ? colorScheme.primary
@@ -116,7 +125,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         Text(
                           _dayLetters[index],
                           style: TextStyle(
-                            color: isSelected ? colorScheme.onPrimary : colorScheme.onSurface,
+                            color: isSelected
+                                ? colorScheme.onPrimary
+                                : colorScheme.onSurface,
                             fontSize: 12,
                           ),
                         ),
@@ -124,8 +135,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         Text(
                           '${date.day}',
                           style: TextStyle(
-                            color: isSelected ? colorScheme.onPrimary : colorScheme.onSurface,
-                            fontWeight: FontWeight.bold,
+                            color: isSelected
+                                ? colorScheme.onPrimary
+                                : colorScheme.onSurface,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                       ],
@@ -138,7 +151,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(height: 16),
 
-          
           Expanded(
             child: entriesForSelectedDate.isEmpty
                 ? Center(
@@ -164,11 +176,22 @@ class _HomeScreenState extends State<HomeScreen> {
                               context,
                               MaterialPageRoute(
                                 builder: (_) => ExerciseLogScreen(
-                                  exercise: Exerciselist(label: entry.exerciseName, imagePath: eachMuscleExercises.entries
-                                      .firstWhere((e) => e.value.any((ex) => ex.label == entry.exerciseName))
-                                      .value
-                                      .firstWhere((ex) => ex.label == entry.exerciseName)
-                                      .imagePath),
+                                  exercise: Exerciselist(
+                                    label: entry.exerciseName,
+                                    imagePath: eachMuscleExercises.entries
+                                        .firstWhere(
+                                          (e) => e.value.any(
+                                            (ex) =>
+                                                ex.label == entry.exerciseName,
+                                          ),
+                                        )
+                                        .value
+                                        .firstWhere(
+                                          (ex) =>
+                                              ex.label == entry.exerciseName,
+                                        )
+                                        .imagePath,
+                                  ),
                                   existingEntry: entry,
                                 ),
                               ),
@@ -182,19 +205,24 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        shape: const CircleBorder(),
-        elevation: 6,
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        foregroundColor: Theme.of(context).colorScheme.onPrimary,
-        onPressed: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const WorkoutScreen()),
-          );
-          setState(() {});
-        },
-        child: const Icon(Icons.add),
+      floatingActionButton: AnimatedBuilder(
+        animation: workoutSession,
+        builder: (context, _) => FloatingActionButton(
+          shape: const CircleBorder(),
+          elevation: 6,
+          backgroundColor: Theme.of(context).colorScheme.primary,
+          foregroundColor: Theme.of(context).colorScheme.onPrimary,
+          onPressed: workoutSession.isActive
+              ? null
+              : () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const WorkoutScreen()),
+                  );
+                  setState(() {});
+                },
+          child: const Icon(Icons.add),
+        ),
       ),
       bottomNavigationBar: BottomAppBar(
         shape: const CircularNotchedRectangle(),

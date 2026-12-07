@@ -16,7 +16,7 @@ NexRep lets users log workouts by muscle group, track sets/reps/weight per exerc
 - **Calendar-based History** — Week-strip and full calendar view to browse workouts logged on any past date
 - **Per-Exercise Analytics** — Interactive line charts for Estimated 1RM, Max Weight, Max Reps, Volume, and Total Reps per session, with a graph-type picker
 - **Overall Analytics Dashboard** — Aggregate stats (total workouts, sets, reps, volume), a volume trend chart with time-range filters (1m/3m/6m/1y/all), and a muscle-group breakdown donut chart with set distribution
-- **Built-in Stopwatch & Timer** — For tracking rest periods or workout duration, persists in the background across screens via a mini session bar
+- **Built-in Stopwatch & Timer** — Tracks workouts across screens and app restarts, with a timer-finished alert and an ongoing stopwatch notification
 - **Personal Record Detection** — Automatically flags a set as a PR when it matches the best recorded reps at that weight
 - **Local Persistence** — All data stored on-device using `shared_preferences`; no account or internet connection required
 
@@ -28,7 +28,14 @@ NexRep lets users log workouts by muscle group, track sets/reps/weight per exerc
 | State Management | Custom `ChangeNotifier`-based providers (`WorkoutManager`, `TimerSession`, `StopwatchSession`) |
 | Charts | [`fl_chart`](https://pub.dev/packages/fl_chart) — line charts and pie/donut charts |
 | Local Storage | `shared_preferences` (JSON-serialized workout history) |
+| Notifications | [`flutter_local_notifications`](https://pub.dev/packages/flutter_local_notifications), [`live_activities`](https://pub.dev/packages/live_activities) |
 | CI/CD | GitHub Actions — automated APK builds on push |
+
+## Timer and Stopwatch Notifications
+
+- **Android:** The timer schedules an exact alarm and asks for notification and alarm permissions. While running, the stopwatch appears as an ongoing notification and continues counting if the app is swiped away from Recents. Android Force stop prevents background notifications until the app is opened again.
+- **iOS:** Timer alerts use local notifications. The stopwatch uses a Live Activity on iOS 16.1 and later; Live Activities must be enabled in device settings.
+- **iOS signing:** The Runner app and `StopwatchLiveActivity` extension share an App Group. Register an App Group for your Apple Developer team and replace `group.com.example.fitmeadi` in both entitlement files and the notification service with that identifier before signing.
 
 ## Architecture
 
@@ -75,7 +82,9 @@ The output APK will be at `build/app/outputs/flutter-apk/app-release.apk`.
 
 ### Automated builds
 
-This repo includes a GitHub Actions workflow (`.github/workflows/build.yml`) that automatically builds a release APK on every push to `main`. The built APK can be downloaded from the **Actions** tab under the corresponding workflow run's artifacts.
+Pushing to `main` runs `.github/workflows/build.yml`, which builds an APK and publishes it as a GitHub Release. The APK version matches the release tag (`v1.0.<run number>`). Download it from the repository's **Releases** page; it is also available as an artifact on the workflow run.
+
+The current Android release build uses the debug signing key, so treat it as a testing build. For long-term updates or Play Store distribution, configure a private release keystore and GitHub Actions secrets before distributing it.
 
 ## Key Implementation Details
 

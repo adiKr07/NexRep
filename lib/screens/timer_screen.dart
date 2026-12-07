@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'timer.dart';
 import 'timer_prefs.dart';
 import 'timer_session.dart';
+import '../providers/workout_session.dart';
+import 'workout_status_banner.dart';
 
 class TimerScreen extends StatefulWidget {
   const TimerScreen({super.key});
@@ -17,13 +19,12 @@ class _TimerScreenState extends State<TimerScreen> {
   void initState() {
     super.initState();
     _loadLastDuration();
-    
+
     timerSession.addListener(_onSessionChanged);
   }
 
   Future<void> _loadLastDuration() async {
-    
-    if (!timerSession.isActive) {
+    if (!timerSession.isActive && !timerSession.isFinished) {
       final seconds = await TimerPrefs.getLastDurationSeconds();
       timerSession.setDuration(Duration(seconds: seconds));
     }
@@ -49,11 +50,24 @@ class _TimerScreenState extends State<TimerScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Timer'),
-        centerTitle: true,
+      appBar: AppBar(title: const Text('Timer'), centerTitle: true),
+      body: AnimatedBuilder(
+        animation: workoutSession,
+        builder: (context, _) {
+          final workout = workoutSession.activeWorkout;
+          return Column(
+            children: [
+              if (workout != null)
+                WorkoutStatusBanner(
+                  workout: workout,
+                  elapsed: workoutSession.elapsed,
+                  onTap: () => Navigator.pop(context),
+                ),
+              const Expanded(child: Center(child: CircularTimerWidget())),
+            ],
+          );
+        },
       ),
-      body: const Center(child: CircularTimerWidget()),
     );
   }
 }

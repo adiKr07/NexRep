@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../exerciselist.dart';
 import 'package:fitmeadi/providers/workout_provider.dart';
 import 'package:fitmeadi/models/workout_mod.dart';
 import '../theme/app_colors.dart';
+import '../widgets/app_bottom_sheet.dart';
 
 class ExerciseLogScreen extends StatefulWidget {
   final Exerciselist exercise;
@@ -44,8 +47,7 @@ class _ExerciseLogScreenState extends State<ExerciseLogScreen> {
       if (mounted) Navigator.pop(context);
     }
   }
-  
-  
+
   Future<bool> _showSetDialog(WorkoutSet set) async {
     int reps = set.reps;
     double weight = set.weight;
@@ -107,7 +109,11 @@ class _ExerciseLogScreenState extends State<ExerciseLogScreen> {
     final newSet = WorkoutSet();
     final confirmed = await _showSetDialog(newSet);
     if (confirmed && newSet.reps > 0 && newSet.weight > 0) {
-      entry =  await workoutManager.addSetToExercise(widget.exercise.label,entry,newSet);
+      entry = await workoutManager.addSetToExercise(
+        widget.exercise.label,
+        entry,
+        newSet,
+      );
       setState(() {});
     }
   }
@@ -119,27 +125,50 @@ class _ExerciseLogScreenState extends State<ExerciseLogScreen> {
     final confirmed = await _showSetDialog(sets[index]);
 
     if (confirmed && sets[index].reps > 0 && sets[index].weight > 0) {
-        await workoutManager.saveWorkouts();
-        setState(() {});
+      await workoutManager.saveWorkouts();
+      setState(() {});
     } else if (confirmed) {
-        sets[index].reps = originalReps;
-        sets[index].weight = originalWeight;
-        ScaffoldMessenger.of(context).showSnackBar(
+      sets[index].reps = originalReps;
+      sets[index].weight = originalWeight;
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Reps and weight must be greater than 0')),
-        );
+      );
     }
-}
+  }
 
   Future<void> _deleteSet(int index) async {
     await workoutManager.deleteSet(entry!, sets[index]);
     setState(() {});
   }
 
+  void _showSetActions(int index) {
+    unawaited(
+      AppBottomSheet.show<void>(
+        context,
+        title: 'Set ${index + 1}',
+        options: [
+          AppSheetOption<void>(
+            icon: Icons.edit_outlined,
+            label: 'Edit',
+            onTap: () => _editSet(index),
+          ),
+          AppSheetOption<void>(
+            icon: Icons.delete_outline,
+            label: 'Delete',
+            isDestructive: true,
+            onTap: () => _deleteSet(index),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final maxRepsPerWeight = workoutManager.getMaxRepsPerWeight(widget.exercise.label);
-    
+    final maxRepsPerWeight = workoutManager.getMaxRepsPerWeight(
+      widget.exercise.label,
+    );
+
     return Scaffold(
       appBar: AppBar(
         // backgroundColor: Colors.black,
@@ -168,8 +197,11 @@ class _ExerciseLogScreenState extends State<ExerciseLogScreen> {
                       itemCount: sets.length,
                       itemBuilder: (context, index) {
                         final currentSet = sets[index];
-                        final bestRepsForThisWeight = maxRepsPerWeight[currentSet.weight] ?? 0;
-                        final isPR = currentSet.reps > 0 && currentSet.reps == bestRepsForThisWeight;
+                        final bestRepsForThisWeight =
+                            maxRepsPerWeight[currentSet.weight] ?? 0;
+                        final isPR =
+                            currentSet.reps > 0 &&
+                            currentSet.reps == bestRepsForThisWeight;
                         return Card(
                           color: AppColors.surface,
                           margin: const EdgeInsets.only(bottom: 12),
@@ -178,22 +210,20 @@ class _ExerciseLogScreenState extends State<ExerciseLogScreen> {
                             subtitle: Text(
                               '${sets[index].reps} reps × ${sets[index].weight} kg${isPR ? ' 🏆' : ''}',
                             ),
-                            trailing: PopupMenuButton<String>(
-                              onSelected: (value) {
-                                if (value == 'edit') _editSet(index);
-                                if (value == 'delete') _deleteSet(index);
-                              },
-                              itemBuilder: (context) => [
-                                const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                                const PopupMenuItem(value: 'delete', child: Text('Delete')),
-                              ],
+                            trailing: IconButton(
+                              tooltip: 'Set actions',
+                              onPressed: () => _showSetActions(index),
+                              icon: const Icon(Icons.more_vert),
                             ),
                           ),
                         );
                       },
                     ),
                   ),
-                  ElevatedButton(onPressed: _addSet, child: const Text('Add Set')),
+                  ElevatedButton(
+                    onPressed: _addSet,
+                    child: const Text('Add Set'),
+                  ),
                 ],
               ),
             ),

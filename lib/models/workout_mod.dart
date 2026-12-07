@@ -1,19 +1,53 @@
 class Workout {
   final DateTime date;
   final List<ExerciseEntry> exercises;
+  final DateTime? startedAt;
+  final DateTime? endedAt;
 
-  Workout({required this.date, required this.exercises});
+  Workout({
+    required this.date,
+    required this.exercises,
+    this.startedAt,
+    this.endedAt,
+  });
 
-  Map<String,dynamic> toJson(){
-    return{
-      'date' : date.toIso8601String(),
-      'exercises' : exercises.map((s) => s.toJson()).toList(),
+  int get totalSets =>
+      exercises.fold(0, (total, exercise) => total + exercise.sets.length);
+
+  int get totalReps => exercises.fold(
+    0,
+    (total, exercise) =>
+        total + exercise.sets.fold(0, (sum, set) => sum + set.reps),
+  );
+
+  double get totalVolume => exercises.fold(
+    0,
+    (total, exercise) =>
+        total +
+        exercise.sets.fold(0, (sum, set) => sum + set.reps * set.weight),
+  );
+
+  Map<String, dynamic> toJson() {
+    return {
+      'date': date.toIso8601String(),
+      'startedAt': startedAt?.toIso8601String(),
+      'endedAt': endedAt?.toIso8601String(),
+      'exercises': exercises.map((exercise) => exercise.toJson()).toList(),
     };
   }
-  factory Workout.fromJson(Map<String,dynamic> json){
+
+  factory Workout.fromJson(Map<String, dynamic> json) {
     return Workout(
-      date : DateTime.parse(json['date']),
-      exercises : (json['exercises']as List).map((s) => ExerciseEntry.fromJson(s)).toList(),
+      date: DateTime.parse(json['date'] as String),
+      startedAt: json['startedAt'] == null
+          ? null
+          : DateTime.parse(json['startedAt'] as String),
+      endedAt: json['endedAt'] == null
+          ? null
+          : DateTime.parse(json['endedAt'] as String),
+      exercises: (json['exercises'] as List)
+          .map((exercise) => ExerciseEntry.fromJson(exercise))
+          .toList(),
     );
   }
 }
@@ -33,22 +67,47 @@ class ExerciseEntry {
 
   factory ExerciseEntry.fromJson(Map<String, dynamic> json) {
     return ExerciseEntry(
-      exerciseName: json['exerciseName'],
-      sets: (json['sets'] as List).map((s) => WorkoutSet.fromJson(s)).toList(),
+      exerciseName: json['exerciseName'] as String,
+      sets: (json['sets'] as List)
+          .map((set) => WorkoutSet.fromJson(set))
+          .toList(),
     );
   }
 }
 
+enum WorkoutSetType { warmUp, normal, failure, drop }
+
 class WorkoutSet {
   int reps;
   double weight;
+  bool isCompleted;
+  WorkoutSetType type;
 
-  WorkoutSet({this.reps = 0, this.weight = 0});
+  WorkoutSet({
+    this.reps = 0,
+    this.weight = 0,
+    this.isCompleted = false,
+    this.type = WorkoutSetType.normal,
+  });
+
   Map<String, dynamic> toJson() {
-    return {'reps': reps, 'weight': weight};
+    return {
+      'reps': reps,
+      'weight': weight,
+      'isCompleted': isCompleted,
+      'type': type.name,
+    };
   }
 
   factory WorkoutSet.fromJson(Map<String, dynamic> json) {
-    return WorkoutSet(reps: json['reps'], weight: json['weight']);
+    return WorkoutSet(
+      reps: json['reps'] as int,
+      weight: (json['weight'] as num).toDouble(),
+      isCompleted: json['isCompleted'] as bool? ?? false,
+      type: WorkoutSetType.values.firstWhere(
+        (type) => type.name == json['type'],
+        orElse: () => WorkoutSetType.normal,
+      ),
+    );
   }
 }
