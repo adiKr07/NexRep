@@ -1,17 +1,51 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/workout_mod.dart';
 import '../theme/app_colors.dart';
+import '../widgets/app_bottom_sheet.dart';
 
 class WorkoutSummaryCard extends StatelessWidget {
   final Workout workout;
   final VoidCallback onTap;
+  final Future<void> Function() onDelete;
 
   const WorkoutSummaryCard({
     super.key,
     required this.workout,
     required this.onTap,
+    required this.onDelete,
   });
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final confirmed = await AppBottomSheet.confirm(
+      context,
+      title: 'Delete entire workout?',
+      message:
+          'This will permanently delete this workout, including all its '
+          'exercises and sets. This action cannot be undone.',
+      confirmLabel: 'Delete workout',
+      isDestructive: true,
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await onDelete();
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'workout history',
+          context: ErrorDescription('while deleting a workout'),
+        ),
+      );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not delete this workout.')),
+      );
+    }
+  }
 
   String _timeLabel(DateTime dateTime, BuildContext context) =>
       TimeOfDay.fromDateTime(dateTime).format(context);
@@ -67,6 +101,8 @@ class WorkoutSummaryCard extends StatelessWidget {
                           color: Colors.white,
                           fontWeight: FontWeight.w400,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     if (duration != null)
@@ -78,6 +114,18 @@ class WorkoutSummaryCard extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: 'Delete workout',
+                      onPressed: () => _confirmDelete(context),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 32,
+                        height: 32,
+                      ),
+                      color: AppColors.textMuted,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    ),
                     const Icon(
                       Icons.chevron_right,
                       color: AppColors.textMuted,

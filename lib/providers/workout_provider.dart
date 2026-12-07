@@ -211,6 +211,21 @@ class WorkoutManager extends ChangeNotifier {
     }
   }
 
+  Future<void> deleteWorkout(Workout workout) async {
+    final index = _workouts.indexOf(workout);
+    if (index < 0) {
+      throw StateError('The workout no longer exists in workout history.');
+    }
+
+    _workouts.removeAt(index);
+    try {
+      await saveWorkouts();
+    } catch (_) {
+      _workouts.insert(index, workout);
+      rethrow;
+    }
+  }
+
   Future<void> updateWorkout(Workout original, Workout updated) async {
     final index = _workouts.indexOf(original);
     if (index < 0) {

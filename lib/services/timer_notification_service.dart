@@ -310,12 +310,20 @@ class TimerNotificationService {
           AndroidFlutterLocalNotificationsPlugin
         >();
     final canScheduleExact = await android?.canScheduleExactNotifications();
+    var scheduleMode = AndroidScheduleMode.inexactAllowWhileIdle;
+    if (canScheduleExact == true) {
+      scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
+    }
     if (canScheduleExact == false) {
       final granted = await android?.requestExactAlarmsPermission();
-      if (granted != true) {
-        throw StateError(
-          'Exact alarm access is required for timer notifications. '
-          'Enable Alarms & reminders for FitMeAdi in Android settings.',
+      if (granted == true) {
+        scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
+      } else {
+        _reportError(
+          StateError(
+            'Exact alarm access was not granted. The timer alert may be delayed.',
+          ),
+          StackTrace.current,
         );
       }
     }
@@ -327,7 +335,7 @@ class TimerNotificationService {
       scheduledDate: timezone.TZDateTime.from(endTime.toUtc(), timezone.UTC),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          'timer_completion_v2',
+          'timer_completion_v3',
           'Timer completion',
           channelDescription: 'A single silent vibration when a timer ends',
           icon: 'ic_notification',
@@ -337,7 +345,6 @@ class TimerNotificationService {
           playSound: false,
           enableVibration: true,
           vibrationPattern: Int64List.fromList([0, 250]),
-          onlyAlertOnce: true,
           channelShowBadge: false,
         ),
         iOS: const DarwinNotificationDetails(
@@ -346,7 +353,7 @@ class TimerNotificationService {
           presentBadge: false,
         ),
       ),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: scheduleMode,
       payload: 'timer_complete',
     );
   }

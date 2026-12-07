@@ -1,4 +1,5 @@
 import 'package:fitmeadi/models/workout_mod.dart';
+import 'package:fitmeadi/data/app_database.dart';
 import 'package:fitmeadi/providers/workout_provider.dart';
 import 'package:fitmeadi/providers/workout_session.dart';
 import 'package:fitmeadi/screens/workout_detail_screen.dart';
@@ -43,6 +44,61 @@ void main() {
     expect(find.text('Muscle split'), findsOneWidget);
     expect(find.text('Exercises and sets'), findsOneWidget);
     expect(find.text('400 kg · 100%'), findsOneWidget);
+  });
+
+  testWidgets('workout card deletion requires confirmation', (tester) async {
+    final now = DateTime.now();
+    await workoutManager.addCompletedWorkout(
+      Workout(
+        date: now,
+        exercises: [
+          ExerciseEntry(
+            exerciseName: 'Barbell Squat',
+            sets: [WorkoutSet(reps: 8, weight: 50)],
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(const MaterialApp(home: WorkoutTab()));
+    await tester.tap(find.byTooltip('Delete workout'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Delete entire workout?'), findsOneWidget);
+    expect(workoutManager.workouts, hasLength(1));
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(workoutManager.workouts, hasLength(1));
+    expect(await appDatabase.readWorkoutPayloads(), hasLength(1));
+  });
+
+  testWidgets('confirmed workout deletion removes all its saved data', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    await workoutManager.addCompletedWorkout(
+      Workout(
+        date: now,
+        exercises: [
+          ExerciseEntry(
+            exerciseName: 'Barbell Squat',
+            sets: [WorkoutSet(reps: 8, weight: 50)],
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(const MaterialApp(home: WorkoutTab()));
+    await tester.tap(find.byTooltip('Delete workout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete workout'));
+    await tester.pumpAndSettle();
+
+    expect(workoutManager.workouts, isEmpty);
+    expect(await appDatabase.readWorkoutPayloads(), isEmpty);
+    expect(find.byType(WorkoutSummaryCard), findsNothing);
   });
 
   testWidgets('custom calendar highlights muscle groups and selects dates', (

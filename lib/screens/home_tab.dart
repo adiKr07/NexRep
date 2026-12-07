@@ -151,6 +151,7 @@ class HomeTab extends StatelessWidget {
                 ...todayWorkouts.reversed.map(
                   (workout) => WorkoutSummaryCard(
                     workout: workout,
+                    onDelete: () => workoutManager.deleteWorkout(workout),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(

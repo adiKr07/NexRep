@@ -33,19 +33,33 @@ void _navigateToWorkout() {
 }
 
 Future<void> _restoreAppState() async {
-  final notifications = TimerNotificationService.instance;
-  await notifications.initialize(
-    onWorkoutNotificationTap: _openWorkoutFromNotification,
-  );
-  if (await notifications.didLaunchFromWorkoutNotification()) {
-    _pendingWorkoutOpen = true;
-  }
-
+  await _initializeNotificationState();
   await timerSession.restore();
   await stopwatchSession.restore();
   await workoutManager.loadWorkouts();
   await bodyWeightTracker.restore();
   await workoutSession.restore();
+}
+
+Future<void> _initializeNotificationState() async {
+  final notifications = TimerNotificationService.instance;
+  try {
+    await notifications.initialize(
+      onWorkoutNotificationTap: _openWorkoutFromNotification,
+    );
+    if (await notifications.didLaunchFromWorkoutNotification()) {
+      _pendingWorkoutOpen = true;
+    }
+  } catch (error, stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'app startup',
+        context: ErrorDescription('while initializing workout notifications'),
+      ),
+    );
+  }
 }
 
 void main() {
@@ -67,19 +81,12 @@ void main() {
     ),
   );
   runApp(MyApp(initialization: startup));
-  unawaited(_initializeNotifications());
+  unawaited(_requestNotificationPermission());
 }
 
-Future<void> _initializeNotifications() async {
+Future<void> _requestNotificationPermission() async {
   final service = TimerNotificationService.instance;
   try {
-    await service.initialize(
-      onWorkoutNotificationTap: _openWorkoutFromNotification,
-    );
-    if (await service.didLaunchFromWorkoutNotification()) {
-      _openWorkoutFromNotification();
-    }
-
     await WidgetsBinding.instance.endOfFrame;
     await service.requestNotificationPermission();
   } catch (error, stackTrace) {

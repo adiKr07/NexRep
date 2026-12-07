@@ -339,6 +339,10 @@ class _WorkoutTabState extends State<WorkoutTab> {
                 child: WorkoutSummaryCard(
                   key: ValueKey(workout),
                   workout: workout,
+                  onDelete: () async {
+                    await workoutManager.deleteWorkout(workout);
+                    if (mounted) setState(() {});
+                  },
                   onTap: () async {
                     await Navigator.push(
                       context,
