@@ -143,9 +143,17 @@ class _WorkoutTabState extends State<WorkoutTab> {
     if (mounted) setState(() {});
   }
 
-  @override
-  Widget build(BuildContext context) {
+    @override
+    Widget build(BuildContext context) {
+        return AnimatedBuilder(
+        animation: workoutManager,
+        builder: (context, _) => _buildContent(context),
+        );
+    }
+
+    Widget _buildContent(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    // final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
     final isCurrentWeek = !_mondayOf(DateTime.now()).isAfter(weekStart);
 
