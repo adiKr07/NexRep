@@ -7,6 +7,7 @@ import '../providers/workout_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/decimal_input_formatter.dart';
+import '../models/exercise_type.dart';
 
 final Map<String, String> _historyExerciseImages = {
   for (final exercises in eachMuscleExercises.values)
@@ -48,6 +49,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
               sets: exercise.sets
                   .map(
                     (set) => WorkoutSet(
+                      seconds: set.seconds,
                       reps: set.reps,
                       weight: set.weight,
                       isCompleted: set.isCompleted,
@@ -87,7 +89,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
           _draft.exercises.any(
             (exercise) =>
                 exercise.sets.isEmpty ||
-                exercise.sets.any((set) => set.reps <= 0 || set.weight <= 0),
+                exercise.sets.any((set) => !isSetFilled(exercise.exerciseName, set)),
           );
       if (hasInvalidSets) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -384,6 +386,7 @@ class _EditableExerciseCard extends StatelessWidget {
   final VoidCallback onAddSet;
   final ValueChanged<WorkoutSet> onRemoveSet;
   final VoidCallback onRemoveExercise;
+  // final ExerciseKind kind;
 
   const _EditableExerciseCard({
     super.key,
@@ -392,6 +395,7 @@ class _EditableExerciseCard extends StatelessWidget {
     required this.onAddSet,
     required this.onRemoveSet,
     required this.onRemoveExercise,
+    
   });
 
   @override
@@ -464,6 +468,7 @@ class _EditableExerciseCard extends StatelessWidget {
           ...List.generate(exercise.sets.length, (index) {
             final set = exercise.sets[index];
             return _EditableSetRow(
+              kind: kindOf(exercise.exerciseName),
               key: ObjectKey(set),
               set: set,
               setNumber: index + 1,
@@ -487,12 +492,14 @@ class _EditableExerciseCard extends StatelessWidget {
 class _EditableSetRow extends StatefulWidget {
   final WorkoutSet set;
   final int setNumber;
+  final ExerciseKind kind;
   final VoidCallback onRemove;
 
   const _EditableSetRow({
     super.key,
     required this.set,
     required this.setNumber,
+    required this.kind,
     required this.onRemove,
   });
 
@@ -501,76 +508,72 @@ class _EditableSetRow extends StatefulWidget {
 }
 
 class _EditableSetRowState extends State<_EditableSetRow> {
-  late final TextEditingController _weightController;
-  late final TextEditingController _repsController;
-
-  @override
-  void initState() {
-    super.initState();
-    _weightController = TextEditingController(
-      text: widget.set.weight == 0 ? '' : '${widget.set.weight}',
-    );
-    _repsController = TextEditingController(
-      text: widget.set.reps == 0 ? '' : '${widget.set.reps}',
-    );
-  }
+  late final _weight = TextEditingController(
+      text: widget.set.weight == 0 ? '' : '${widget.set.weight}');
+  late final _reps = TextEditingController(
+      text: widget.set.reps == 0 ? '' : '${widget.set.reps}');
+  late final _min = TextEditingController(
+      text: widget.set.seconds < 60 ? '' : '${widget.set.seconds ~/ 60}');
+  late final _sec = TextEditingController(
+      text: widget.set.seconds % 60 == 0 ? '' : '${widget.set.seconds % 60}');
 
   @override
   void dispose() {
-    _weightController.dispose();
-    _repsController.dispose();
+    _weight.dispose();
+    _reps.dispose();
+    _min.dispose();
+    _sec.dispose();
     super.dispose();
+  }
+
+  void _saveTime(String _) => widget.set.seconds =
+      (int.tryParse(_min.text) ?? 0) * 60 + (int.tryParse(_sec.text) ?? 0);
+
+  Widget _field(TextEditingController c, String label,
+      void Function(String) onChanged, {bool decimal = false}) {
+    return Expanded(
+      child: TextField(
+        controller: c,
+        keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+        inputFormatters: [
+          decimal ? decimalInputFormatter : FilteringTextInputFormatter.digitsOnly
+        ],
+        decoration: InputDecoration(labelText: label, isDense: true),
+        onChanged: onChanged,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final kind = widget.kind;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
           SizedBox(
             width: 46,
-            child: Text(
-              '${widget.setNumber}',
-              style: const TextStyle(
-                color: AppColors.textMuted,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
+            child: Text('${widget.setNumber}',
+                style: const TextStyle(
+                    color: AppColors.textMuted, fontWeight: FontWeight.w400)),
           ),
-          Expanded(
-            child: TextField(
-              controller: _weightController,
-              keyboardType: const TextInputType.numberWithOptions(
+          if (kind == ExerciseKind.timed) ...[
+            _field(_min, 'Min', _saveTime),
+            const SizedBox(width: 10),
+            _field(_sec, 'Sec', _saveTime),
+          ] else ...[
+            if (kind != ExerciseKind.repsOnly) ...[
+              _field(
+                _weight,
+                kind == ExerciseKind.assisted ? 'Assist (kg)' : 'Weight (kg)',
+                (v) => widget.set.weight = double.tryParse(v) ?? 0,
                 decimal: true,
               ),
-              inputFormatters: [decimalInputFormatter],
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Weight (kg)',
-                isDense: true,
-              ),
-              onChanged: (value) {
-                widget.set.weight = double.tryParse(value) ?? 0;
-              },
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: _repsController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                labelText: 'Reps',
-                isDense: true,
-              ),
-              onChanged: (value) {
-                widget.set.reps = int.tryParse(value) ?? 0;
-              },
-            ),
-          ),
+              const SizedBox(width: 10),
+            ],
+            _field(_reps, 'Reps',
+                (v) => widget.set.reps = int.tryParse(v) ?? 0),
+          ],
           IconButton(
             tooltip: 'Remove set',
             onPressed: widget.onRemove,

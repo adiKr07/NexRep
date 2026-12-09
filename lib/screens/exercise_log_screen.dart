@@ -6,6 +6,7 @@ import 'package:fitmeadi/providers/workout_provider.dart';
 import 'package:fitmeadi/models/workout_mod.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_bottom_sheet.dart';
+import '../models/exercise_type.dart';
 
 class ExerciseLogScreen extends StatefulWidget {
   final Exerciselist exercise;
@@ -23,6 +24,7 @@ class ExerciseLogScreen extends StatefulWidget {
 
 class _ExerciseLogScreenState extends State<ExerciseLogScreen> {
   ExerciseEntry? entry;
+  late final ExerciseKind _kind = kindOf(widget.exercise.label);
 
   @override
   void initState() {
@@ -51,28 +53,52 @@ class _ExerciseLogScreenState extends State<ExerciseLogScreen> {
   Future<bool> _showSetDialog(WorkoutSet set) async {
     int reps = set.reps;
     double weight = set.weight;
+    int seconds = set.seconds;
+    final timed = _kind == ExerciseKind.timed;
+    final hasWeight =
+        _kind == ExerciseKind.weighted || _kind == ExerciseKind.assisted;
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Set Details'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _DialogCounter(
-                    label: 'Reps',
-                    value: reps,
-                    onIncrement: () => setDialogState(() => reps++),
-                    onDecrement: () => setDialogState(() {
-                      if (reps > 0) reps--;
-                    }),
-                  ),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Set Details'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (timed) ...[
+                _DialogCounter(
+                  label: 'Minutes',
+                  value: seconds ~/ 60,
+                  onIncrement: () => setDialogState(() => seconds += 60),
+                  onDecrement: () => setDialogState(() {
+                    if (seconds >= 60) seconds -= 60;
+                  }),
+                ),
+                const SizedBox(height: 16),
+                _DialogCounter(
+                  label: 'Seconds',
+                  value: seconds % 60,
+                  onIncrement: () => setDialogState(() => seconds += 5),
+                  onDecrement: () => setDialogState(() {
+                    if (seconds >= 5) seconds -= 5;
+                  }),
+                ),
+              ] else ...[
+                _DialogCounter(
+                  label: 'Reps',
+                  value: reps,
+                  onIncrement: () => setDialogState(() => reps++),
+                  onDecrement: () => setDialogState(() {
+                    if (reps > 0) reps--;
+                  }),
+                ),
+                if (hasWeight) ...[
                   const SizedBox(height: 16),
                   _DialogCounter(
-                    label: 'Weight',
+                    label: _kind == ExerciseKind.assisted
+                        ? 'Assist (kg)'
+                        : 'Weight (kg)',
                     value: weight,
                     onIncrement: () => setDialogState(() => weight += 2.5),
                     onDecrement: () => setDialogState(() {
@@ -80,35 +106,36 @@ class _ExerciseLogScreenState extends State<ExerciseLogScreen> {
                     }),
                   ),
                 ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Cancel'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Save'),
-                ),
               ],
-            );
-          },
-        );
-      },
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
     );
 
     if (confirmed == true) {
       set.reps = reps;
       set.weight = weight;
+      set.seconds = seconds;
       return true;
     }
     return false;
   }
 
   Future<void> _addSet() async {
-    final newSet = WorkoutSet();
+    final newSet = WorkoutSet(isCompleted: true);
     final confirmed = await _showSetDialog(newSet);
-    if (confirmed && newSet.reps > 0 && newSet.weight > 0) {
+    if (confirmed && isSetFilled(widget.exercise.label, newSet)) {
       entry = await workoutManager.addSetToExercise(
         widget.exercise.label,
         entry,
@@ -121,17 +148,19 @@ class _ExerciseLogScreenState extends State<ExerciseLogScreen> {
   Future<void> _editSet(int index) async {
     final originalReps = sets[index].reps;
     final originalWeight = sets[index].weight;
+    final originalSeconds = sets[index].seconds;
 
     final confirmed = await _showSetDialog(sets[index]);
 
-    if (confirmed && sets[index].reps > 0 && sets[index].weight > 0) {
+    if (confirmed && isSetFilled(widget.exercise.label, sets[index])) {
       await workoutManager.saveWorkouts();
       setState(() {});
     } else if (confirmed) {
       sets[index].reps = originalReps;
       sets[index].weight = originalWeight;
+      sets[index].seconds = originalSeconds;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Reps and weight must be greater than 0')),
+        const SnackBar(content: Text('Enter a valid value for this set')),
       );
     }
   }
@@ -165,10 +194,11 @@ class _ExerciseLogScreenState extends State<ExerciseLogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final maxRepsPerWeight = workoutManager.getMaxRepsPerWeight(
-      widget.exercise.label,
-    );
-
+    final history = workoutManager
+      .getHistoryForExercise(widget.exercise.label)
+      .map((r) => r.set)
+      .toList();
+    
     return Scaffold(
       appBar: AppBar(
         // backgroundColor: Colors.black,
@@ -197,18 +227,14 @@ class _ExerciseLogScreenState extends State<ExerciseLogScreen> {
                       itemCount: sets.length,
                       itemBuilder: (context, index) {
                         final currentSet = sets[index];
-                        final bestRepsForThisWeight =
-                            maxRepsPerWeight[currentSet.weight] ?? 0;
-                        final isPR =
-                            currentSet.reps > 0 &&
-                            currentSet.reps == bestRepsForThisWeight;
+                        final isPR = isAllTimeBest(_kind, currentSet, history);
                         return Card(
                           color: AppColors.surface,
                           margin: const EdgeInsets.only(bottom: 12),
                           child: ListTile(
                             title: Text('Set ${index + 1}'),
                             subtitle: Text(
-                              '${sets[index].reps} reps × ${sets[index].weight} kg${isPR ? ' 🏆' : ''}',
+                              '${setSummary(widget.exercise.label, currentSet)}${isPR ? ' 🏆' : ''}',
                             ),
                             trailing: IconButton(
                               tooltip: 'Set actions',

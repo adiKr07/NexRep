@@ -4,6 +4,7 @@ import 'package:fitmeadi/models/workout_mod.dart';
 
 import '../data/app_database.dart';
 import '../exerciselist.dart'; // for MuscleGrps and eachMuscleExercises
+import '../models/exercise_type.dart';
 
 // Pairs an individual set with its date for the history view
 class ExerciseHistoryRow {
@@ -60,27 +61,11 @@ class WorkoutManager extends ChangeNotifier {
         ),
   );
 
-  double get totalVolume => _workouts.fold(
-    0.0,
-    (sum, w) =>
-        sum +
-        w.exercises.fold(
-          0.0,
-          (s, e) =>
-              s + e.sets.fold(0.0, (s2, set) => s2 + set.reps * set.weight),
-        ),
-  );
+  double get totalVolume => _workouts.fold(0.0, (sum, w) => sum + w.totalVolume);
 
   // Volume per workout day, sorted oldest -> newest (for the trend chart)
   List<VolumePoint> getVolumeTrend() {
-    final points = _workouts.map((w) {
-      final vol = w.exercises.fold<double>(
-        0,
-        (sum, e) =>
-            sum + e.sets.fold<double>(0, (s, set) => s + set.reps * set.weight),
-      );
-      return VolumePoint(w.date, vol);
-    }).toList();
+    final points = _workouts.map((w) => VolumePoint(w.date, w.totalVolume)).toList();
     points.sort((a, b) => a.date.compareTo(b.date));
     return points;
   }
@@ -119,9 +104,7 @@ class WorkoutManager extends ChangeNotifier {
       if (group == null) continue;
 
       final volume = exercise.sets.fold<double>(
-        0,
-        (sum, set) => sum + set.reps * set.weight,
-      );
+        0, (sum, set) => sum + setVolume(exercise.exerciseName, set));    
       result[group] = (result[group] ?? 0) + volume;
     }
     return result;
@@ -193,6 +176,36 @@ class WorkoutManager extends ChangeNotifier {
       }
     }
     return result;
+  }
+  // Adds imported workouts. A day + exercise that already exists is skipped,
+  // so importing the same file twice doesn't duplicate anything.
+  Future<int> importWorkouts(List<Workout> incoming) async {
+    var added = 0;
+    for (final w in incoming) {
+      Workout? target;
+      for (final e in _workouts) {
+        if (e.date.year == w.date.year &&
+            e.date.month == w.date.month &&
+            e.date.day == w.date.day) {
+          target = e;
+          break;
+        }
+      }
+      for (final entry in w.exercises) {
+        if (target != null &&
+            target.exercises.any((e) => e.exerciseName == entry.exerciseName)) {
+          continue;
+        }
+        if (target == null) {
+          target = Workout(date: w.date, exercises: []);
+          _workouts.add(target);
+        }
+        target.exercises.add(entry);
+        added += entry.sets.length;
+      }
+    }
+    if (added > 0) await saveWorkouts();
+    return added;
   }
 
   Future<void> saveWorkouts() async {

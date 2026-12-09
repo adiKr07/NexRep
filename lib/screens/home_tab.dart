@@ -7,6 +7,8 @@ import 'pill_nav_bar.dart';
 import 'workout_screen.dart';
 import 'workout_detail_screen.dart';
 import 'workout_summary_card.dart';
+import '../services/export_service.dart';
+import '../services/import_service.dart';
 
 class HomeTab extends StatelessWidget {
   const HomeTab({super.key});
@@ -41,6 +43,49 @@ class HomeTab extends StatelessWidget {
               ),
             ),
             centerTitle: true,
+            actions: [
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                tooltip: 'More',
+                onSelected: (value) async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
+                    if (value == 'export') {
+                      await exportWorkoutsCsv();
+                    } else {
+                      final result = await importWorkoutsCsv();
+                      if (result == null) return;
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            result.addedSets == 0
+                                ? 'Nothing new to import.'
+                                : 'Imported ${result.addedSets} sets'
+                                      '${result.skippedRows > 0 ? ' (${result.skippedRows} rows skipped)' : ''}.',
+                          ),
+                        ),
+                      );
+                    }
+                  } on FormatException catch (e) {
+                    messenger.showSnackBar(SnackBar(content: Text(e.message)));
+                  } catch (_) {
+                    messenger.showSnackBar(
+                      const SnackBar(content: Text('Something went wrong.')),
+                    );
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'export',
+                    child: Text('Export data (CSV)'),
+                  ),
+                  PopupMenuItem(
+                    value: 'import',
+                    child: Text('Import data (CSV)'),
+                  ),
+                ],
+              ),
+            ],
           ),
           body: ListView(
             padding: EdgeInsets.fromLTRB(

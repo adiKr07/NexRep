@@ -5,39 +5,48 @@ import 'package:fitmeadi/models/workout_mod.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../exerciselist.dart';
+import '../models/exercise_type.dart';
 
 final Map<String, String> _exerciseAnalyticsImagePaths = {
   for (final exercises in eachMuscleExercises.values)
     for (final exercise in exercises) exercise.label: exercise.imagePath,
 };
 
-enum _GraphType { est1rm, maxWeight, maxReps, volume, totalReps }
+enum _GraphType {
+  est1rm, maxWeight, minAssist, maxReps, volume, totalReps, maxTime, totalTime,
+}
 
 extension on _GraphType {
   String get label => switch (this) {
     _GraphType.est1rm => 'Estimated 1RM',
     _GraphType.maxWeight => 'Max Weight',
+    _GraphType.minAssist => 'Lowest Assistance',
     _GraphType.maxReps => 'Max Reps',
     _GraphType.volume => 'Workout Volume',
     _GraphType.totalReps => 'Workout Reps',
+    _GraphType.maxTime => 'Longest Hold',
+    _GraphType.totalTime => 'Total Time',
   };
 }
 
+List<_GraphType> _graphsFor(ExerciseKind kind) => switch (kind) {
+  ExerciseKind.weighted => [_GraphType.est1rm, _GraphType.maxWeight,
+      _GraphType.maxReps, _GraphType.volume, _GraphType.totalReps],
+  ExerciseKind.assisted => [_GraphType.minAssist, _GraphType.maxReps,
+      _GraphType.totalReps],
+  ExerciseKind.repsOnly => [_GraphType.maxReps, _GraphType.totalReps],
+  ExerciseKind.timed => [_GraphType.maxTime, _GraphType.totalTime],
+};
+
 class _SessionStat {
   final DateTime date;
-  final double maxWeight;
-  final int maxReps;
-  final double volume;
-  final int totalReps;
-  final double est1rm;
+  final double maxWeight, minWeight, volume, est1rm;
+  final int maxReps, totalReps, maxSeconds, totalSeconds;
 
   _SessionStat({
-    required this.date,
-    required this.maxWeight,
-    required this.maxReps,
-    required this.volume,
-    required this.totalReps,
-    required this.est1rm,
+    required this.date, required this.maxWeight, required this.minWeight,
+    required this.maxReps, required this.volume, required this.totalReps,
+    required this.est1rm, required this.maxSeconds, required this.totalSeconds,
   });
 }
 
@@ -52,7 +61,8 @@ class ExerciseAnalyticsScreen extends StatefulWidget {
 
 class _ExerciseAnalyticsScreenState extends State<ExerciseAnalyticsScreen> {
   late String selectedExercise;
-  _GraphType selectedGraph = _GraphType.est1rm;
+  late final ExerciseKind _kind = kindOf(widget.initialExercise);
+  late _GraphType selectedGraph = _graphsFor(_kind).first;
 
   @override
   void initState() {
@@ -71,29 +81,86 @@ class _ExerciseAnalyticsScreenState extends State<ExerciseAnalyticsScreen> {
     }
 
     final stats = byDay.entries.map((e) {
-      final sets = e.value;
-      double maxWeight = 0, volume = 0, bestEst1rm = 0;
-      int maxReps = 0, totalReps = 0;
-      for (final s in sets) {
-        if (s.weight > maxWeight) maxWeight = s.weight;
-        if (s.reps > maxReps) maxReps = s.reps;
-        volume += s.reps * s.weight;
-        totalReps += s.reps;
-        final est = _epley(s);
-        if (est > bestEst1rm) bestEst1rm = est;
-      }
-      return _SessionStat(
-        date: e.key,
-        maxWeight: maxWeight,
-        maxReps: maxReps,
-        volume: volume,
-        totalReps: totalReps,
-        est1rm: bestEst1rm,
-      );
-    }).toList();
+    double maxWeight = 0, volume = 0, bestEst1rm = 0;
+    double minWeight = double.infinity;
+    int maxReps = 0, totalReps = 0, maxSeconds = 0, totalSeconds = 0;
+    for (final s in e.value) {
+      if (s.weight > maxWeight) maxWeight = s.weight;
+      if (s.reps > 0 && s.weight < minWeight) minWeight = s.weight;
+      if (s.reps > maxReps) maxReps = s.reps;
+      if (s.seconds > maxSeconds) maxSeconds = s.seconds;
+      volume += s.reps * s.weight;
+      totalReps += s.reps;
+      totalSeconds += s.seconds;
+      final est = _epley(s);
+      if (est > bestEst1rm) bestEst1rm = est;
+    }
+    return _SessionStat(
+      date: e.key,
+      maxWeight: maxWeight,
+      minWeight: minWeight.isInfinite ? 0 : minWeight,
+      maxReps: maxReps,
+      volume: volume,
+      totalReps: totalReps,
+      est1rm: bestEst1rm,
+      maxSeconds: maxSeconds,
+      totalSeconds: totalSeconds,
+    );
+  }).toList();
 
     stats.sort((a, b) => a.date.compareTo(b.date));
     return stats;
+  }
+  Widget _recordsCard(TextTheme textTheme) {
+    if (_kind != ExerciseKind.weighted && _kind != ExerciseKind.assisted) {
+      return const SizedBox.shrink();
+    }
+    final records = workoutManager.getMaxRepsPerWeight(selectedExercise);
+    if (records.isEmpty) return const SizedBox.shrink();
+    final weights = records.keys.toList()
+      ..sort((a, b) =>
+          _kind == ExerciseKind.assisted ? a.compareTo(b) : b.compareTo(a));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 24),
+        Text('Records by weight', style: textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(18),
+            border:
+                Border.all(color: AppColors.neonYellow.withValues(alpha: 0.3)),
+          ),
+          child: Column(
+            children: [
+              for (final w in weights)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.emoji_events_rounded,
+                          color: Color(0xFFFFD700), size: 16),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${w.toStringAsFixed(w % 1 == 0 ? 0 : 1)} kg'
+                          '${_kind == ExerciseKind.assisted ? ' assist' : ''}',
+                        ),
+                      ),
+                      Text('${records[w]} reps',
+                          style: const TextStyle(color: AppColors.neonYellow)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   double _valueFor(_SessionStat s, _GraphType type) => switch (type) {
@@ -102,6 +169,9 @@ class _ExerciseAnalyticsScreenState extends State<ExerciseAnalyticsScreen> {
     _GraphType.maxReps => s.maxReps.toDouble(),
     _GraphType.volume => s.volume,
     _GraphType.totalReps => s.totalReps.toDouble(),
+    _GraphType.minAssist => s.minWeight,
+    _GraphType.maxTime => s.maxSeconds.toDouble(),
+    _GraphType.totalTime => s.totalSeconds.toDouble(),
   };
 
   String _formatDate(DateTime d) => '${d.day}/${d.month}';
@@ -149,7 +219,7 @@ class _ExerciseAnalyticsScreenState extends State<ExerciseAnalyticsScreen> {
       title: 'Select graph',
       selectedValue: selectedGraph,
       options: [
-        for (final type in _GraphType.values)
+        for (final type in _graphsFor(_kind))
           AppSheetOption<_GraphType>(
             icon: Icons.show_chart_rounded,
             label: type.label,
@@ -166,6 +236,9 @@ class _ExerciseAnalyticsScreenState extends State<ExerciseAnalyticsScreen> {
     _GraphType.maxReps => 'reps',
     _GraphType.volume => 'kg lifted',
     _GraphType.totalReps => 'reps',
+    _GraphType.minAssist => 'kg',
+    _GraphType.maxTime => 's',
+    _GraphType.totalTime => 's',
   };
 
   @override
@@ -186,6 +259,70 @@ class _ExerciseAnalyticsScreenState extends State<ExerciseAnalyticsScreen> {
     final allTimeBestEst1rm = history.isEmpty
         ? 0.0
         : history.map((r) => _epley(r.set)).reduce((a, b) => a > b ? a : b);
+    final totalReps = history.fold<int>(0, (a, r) => a + r.set.reps);
+    final bestReps =
+        history.fold<int>(0, (a, r) => r.set.reps > a ? r.set.reps : a);
+    final longest =
+        history.fold<int>(0, (a, r) => r.set.seconds > a ? r.set.seconds : a);
+    final totalSeconds = history.fold<int>(0, (a, r) => a + r.set.seconds);
+    final assistWeights =
+        history.where((r) => r.set.reps > 0).map((r) => r.set.weight);
+    final lowestAssist = assistWeights.isEmpty
+        ? 0.0
+        : assistWeights.reduce((a, b) => a < b ? a : b);
+
+    _StatTile t(String l, String v, String u, IconData i, Color c) =>
+        _StatTile(label: l, value: v, unit: u, icon: i, accent: c);
+
+    final tiles = switch (_kind) {
+      ExerciseKind.weighted => [
+        t('Best Est. 1RM', allTimeBestEst1rm.toStringAsFixed(1), 'kg',
+            Icons.trending_up_rounded, AppColors.neonYellow),
+        t('Max Weight', allTimeMaxWeight.toStringAsFixed(1), 'kg',
+            Icons.fitness_center_rounded, AppColors.statAccent2),
+        t('Total Volume', allTimeTotalVolume.toStringAsFixed(0), 'kg',
+            Icons.stacked_bar_chart_rounded, AppColors.statAccent3),
+        t('Total Sets', '$allTimeTotalSets', '',
+            Icons.format_list_numbered_rounded, AppColors.statAccent4),
+        t('Sessions', '${stats.length}', '', Icons.event_repeat_rounded,
+            AppColors.neonYellowDim),
+      ],
+      ExerciseKind.assisted => [
+        t('Lowest Assist', lowestAssist.toStringAsFixed(1), 'kg',
+            Icons.trending_down_rounded, AppColors.neonYellow),
+        t('Max Reps', '$bestReps', '', Icons.repeat_rounded,
+            AppColors.statAccent2),
+        t('Total Reps', '$totalReps', '', Icons.stacked_bar_chart_rounded,
+            AppColors.statAccent3),
+        t('Total Sets', '$allTimeTotalSets', '',
+            Icons.format_list_numbered_rounded, AppColors.statAccent4),
+        t('Sessions', '${stats.length}', '', Icons.event_repeat_rounded,
+            AppColors.neonYellowDim),
+      ],
+      ExerciseKind.repsOnly => [
+        t('Max Reps', '$bestReps', '', Icons.repeat_rounded,
+            AppColors.neonYellow),
+        t('Total Reps', '$totalReps', '', Icons.stacked_bar_chart_rounded,
+            AppColors.statAccent3),
+        t('Total Sets', '$allTimeTotalSets', '',
+            Icons.format_list_numbered_rounded, AppColors.statAccent4),
+        t('Sessions', '${stats.length}', '', Icons.event_repeat_rounded,
+            AppColors.neonYellowDim),
+      ],
+      ExerciseKind.timed => [
+        t('Longest Hold', formatSeconds(longest), '', Icons.timer_outlined,
+            AppColors.neonYellow),
+        t('Total Time', formatSeconds(totalSeconds), '',
+            Icons.stacked_bar_chart_rounded, AppColors.statAccent3),
+        t('Avg / Set',
+            formatSeconds(allTimeTotalSets == 0 ? 0 : totalSeconds ~/ allTimeTotalSets),
+            '', Icons.speed_rounded, AppColors.statAccent2),
+        t('Total Sets', '$allTimeTotalSets', '',
+            Icons.format_list_numbered_rounded, AppColors.statAccent4),
+        t('Sessions', '${stats.length}', '', Icons.event_repeat_rounded,
+            AppColors.neonYellowDim),
+      ],
+    };
 
     return Scaffold(
       appBar: AppBar(title: const Text('Exercise progress'), centerTitle: true),
@@ -374,44 +511,9 @@ class _ExerciseAnalyticsScreenState extends State<ExerciseAnalyticsScreen> {
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
             childAspectRatio: 1.6,
-            children: [
-              _StatTile(
-                label: 'Best Est. 1RM',
-                value: allTimeBestEst1rm.toStringAsFixed(1),
-                unit: 'kg',
-                icon: Icons.trending_up_rounded,
-                accent: AppColors.neonYellow,
-              ),
-              _StatTile(
-                label: 'Max Weight',
-                value: allTimeMaxWeight.toStringAsFixed(1),
-                unit: 'kg',
-                icon: Icons.fitness_center_rounded,
-                accent: AppColors.statAccent2,
-              ),
-              _StatTile(
-                label: 'Total Volume',
-                value: allTimeTotalVolume.toStringAsFixed(0),
-                unit: 'kg',
-                icon: Icons.stacked_bar_chart_rounded,
-                accent: AppColors.statAccent3,
-              ),
-              _StatTile(
-                label: 'Total Sets',
-                value: allTimeTotalSets.toString(),
-                unit: '',
-                icon: Icons.format_list_numbered_rounded,
-                accent: AppColors.statAccent4,
-              ),
-              _StatTile(
-                label: 'Sessions',
-                value: stats.length.toString(),
-                unit: '',
-                icon: Icons.event_repeat_rounded,
-                accent: AppColors.neonYellowDim,
-              ),
-            ],
+            children: tiles,
           ),
+          _recordsCard(textTheme),
         ],
       ),
     );
@@ -428,79 +530,60 @@ class _ExercisePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
-      child: Container(
-        height: 190,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          border: Border.all(
-            color: AppColors.neonYellow.withValues(alpha: 0.3),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            border: Border.all(
+              color: AppColors.neonYellow.withValues(alpha: 0.3),
+            ),
+            borderRadius: BorderRadius.circular(24),
           ),
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (imagePath != null)
-              Image.asset(
-                imagePath!,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => const Center(
-                  child: Icon(
-                    Icons.fitness_center_rounded,
-                    color: AppColors.neonYellow,
-                    size: 52,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (imagePath != null)
+                Image.asset(
+                  imagePath!,
+                  fit: BoxFit.contain, // shows the whole image, no cropping
+                  errorBuilder: (context, error, stackTrace) => const Center(
+                    child: Icon(Icons.fitness_center_rounded,
+                        color: AppColors.neonYellow, size: 52),
+                  ),
+                )
+              else
+                const Center(
+                  child: Icon(Icons.fitness_center_rounded,
+                      color: AppColors.neonYellow, size: 52),
+                ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Color(0xE6000000)],
+                    stops: [0.7, 1],
                   ),
                 ),
-              )
-            else
-              const Center(
-                child: Icon(
-                  Icons.fitness_center_rounded,
-                  color: AppColors.neonYellow,
-                  size: 52,
+              ),
+              Positioned(
+                left: 18,
+                right: 18,
+                bottom: 16,
+                child: Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0xE6000000)],
-                  stops: [0.35, 1],
-                ),
-              ),
-            ),
-            Positioned(
-              left: 18,
-              right: 18,
-              bottom: 16,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'MOVEMENT PREVIEW',
-                    style: TextStyle(
-                      color: AppColors.neonYellow,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w400,
-                      letterSpacing: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

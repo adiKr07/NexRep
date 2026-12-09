@@ -13,6 +13,10 @@ import '../widgets/meme_overlay.dart';
 import 'stopwatch_screen.dart';
 import 'timer_screen.dart';
 import 'workout_status_banner.dart';
+import '../models/exercise_type.dart';
+import '../providers/workout_provider.dart';
+
+final Set<String> _shownMemes = {};
 
 // const double _setVolumeCelebrationThresholdKg = 1000;
 const String _setVolumeCelebrationImage1 =
@@ -374,29 +378,25 @@ class _ExerciseCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'WEIGHT',
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 11,
-                          letterSpacing: 0.6,
-                          fontWeight: FontWeight.w400,
+                    for (final (i, title) in switch (kindOf(exercise.exerciseName)) {
+                      ExerciseKind.weighted => ['WEIGHT', 'REPS'],
+                      ExerciseKind.assisted => ['ASSIST', 'REPS'],
+                      ExerciseKind.repsOnly => ['REPS'],
+                      ExerciseKind.timed => ['MIN', 'SEC'],
+                    }.indexed) ...[
+                      if (i > 0) const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 11,
+                            letterSpacing: 0.6,
+                            fontWeight: FontWeight.w400,
+                          ),
                         ),
                       ),
-                    ),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'REPS',
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 11,
-                          letterSpacing: 0.6,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                    ),
+                    ],
                     SizedBox(width: 34),
                   ],
                 ),
@@ -506,6 +506,26 @@ class _SetEditor extends StatefulWidget {
 class _SetEditorState extends State<_SetEditor> {
   late final TextEditingController _weightController;
   late final TextEditingController _repsController;
+  ExerciseKind get _kind => kindOf(widget.exercise.exerciseName);
+  late final _minController = TextEditingController(
+      text: widget.set.seconds < 60 ? '' : '${widget.set.seconds ~/ 60}');
+  late final _secController = TextEditingController(
+      text: widget.set.seconds % 60 == 0 ? '' : '${widget.set.seconds % 60}');
+
+  Widget _field(TextEditingController c, String suffix, {bool decimal = false}) {
+    return Expanded(
+      child: TextField(
+        controller: c,
+        keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+        inputFormatters: [
+          decimal ? decimalInputFormatter : FilteringTextInputFormatter.digitsOnly
+        ],
+        onChanged: (_) => _saveValues(),
+        decoration: InputDecoration(
+            hintText: '0', suffixText: suffix, isDense: true),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -532,6 +552,8 @@ class _SetEditorState extends State<_SetEditor> {
         widget.set,
         reps: int.tryParse(_repsController.text) ?? 0,
         weight: double.tryParse(_weightController.text) ?? 0,
+        seconds: (int.tryParse(_minController.text) ?? 0) * 60 +
+        (int.tryParse(_secController.text) ?? 0),
       ),
     );
   }
@@ -588,37 +610,34 @@ class _SetEditorState extends State<_SetEditor> {
     await workoutSession.toggleSetCompletion(widget.exercise, widget.set);
     if (!mounted || wasCompleted || !widget.set.isCompleted) return;
 
-    final setVolume = widget.set.weight * widget.set.reps;
-    // if (setVolume < _setVolumeCelebrationThresholdKg) return;
+    final (value, limits) =
+    memeScale(widget.exercise.exerciseName, widget.set);
+    var tier = limits.indexWhere((limit) => value < limit);
+    if (tier == -1) tier = 3;
 
-    if(setVolume < 100){
-      unawaited(showMemeOverlay(
-        context,
-        imageAsset: _setVolumeCelebrationImage1,
-      ));
-    }
+    final key = '${workoutSession.startedAt}|${widget.exercise.exerciseName}|$tier';
+    if (!_shownMemes.add(key)) return;
 
-    else if(setVolume < 200){
-      unawaited(showMemeOverlay(
-        context,
-        imageAsset: _setVolumeCelebrationImage2,
-      ));
-    }else if(setVolume < 500){
-      unawaited(showMemeOverlay(
-        context,
-        imageAsset: _setVolumeCelebrationImage3,
-      ));
-    }else{
-      unawaited(showMemeOverlay(
-        context,
-        imageAsset: _setVolumeCelebrationImage4,
-      ));
-    }
+    const images = [
+      _setVolumeCelebrationImage1,
+      _setVolumeCelebrationImage2,
+      _setVolumeCelebrationImage3,
+      _setVolumeCelebrationImage4,
+    ];
+    unawaited(showMemeOverlay(context, imageAsset: images[tier]));
   }
 
   @override
   Widget build(BuildContext context) {
     final isCompleted = widget.set.isCompleted;
+    final pr = isPr(
+      _kind,
+      widget.set,
+      widget.exercise.sets,
+      workoutManager
+          .getHistoryForExercise(widget.exercise.exerciseName)
+          .map((row) => row.set),
+    );
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
@@ -626,7 +645,11 @@ class _SetEditorState extends State<_SetEditor> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
-        color: isCompleted ? AppColors.setCompleted : Colors.transparent,
+        color: pr
+            ? const Color(0x40FFD700)
+            : isCompleted ? AppColors.setCompleted : Colors.transparent,
+        border: Border.all(
+            color: pr ? const Color(0xFFFFD700) : Colors.transparent),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -661,45 +684,17 @@ class _SetEditorState extends State<_SetEditor> {
             ),
           ),
           const SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              controller: _weightController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [decimalInputFormatter],
-              textInputAction: TextInputAction.next,
-              onChanged: (_) => _saveValues(),
-              decoration: const InputDecoration(
-                hintText: '0',
-                suffixText: 'kg',
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextField(
-              controller: _repsController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              textInputAction: TextInputAction.done,
-              onChanged: (_) => _saveValues(),
-              decoration: const InputDecoration(
-                hintText: '0',
-                suffixText: 'reps',
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
-                ),
-              ),
-            ),
-          ),
+          if (_kind == ExerciseKind.timed) ...[
+            _field(_minController, 'min'),
+            const SizedBox(width: 12),
+            _field(_secController, 'sec'),
+          ] else ...[
+            if (_kind != ExerciseKind.repsOnly) ...[
+              _field(_weightController, 'kg', decimal: true),
+              const SizedBox(width: 12),
+            ],
+            _field(_repsController, 'reps'),
+          ],
           IconButton(
             tooltip: isCompleted ? 'Mark set incomplete' : 'Mark set done',
             onPressed: () => unawaited(_toggleCompletion()),

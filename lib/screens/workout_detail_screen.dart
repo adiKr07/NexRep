@@ -4,6 +4,7 @@ import '../models/workout_mod.dart';
 import '../providers/workout_provider.dart';
 import '../theme/app_colors.dart';
 import 'workout_edit_screen.dart';
+import '../models/exercise_type.dart';
 
 class WorkoutDetailScreen extends StatefulWidget {
   final Workout workout;
@@ -341,12 +342,7 @@ class _ExerciseDetailCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${set.weight.toStringAsFixed(set.weight % 1 == 0 ? 0 : 1)} kg',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    const SizedBox(width: 16),
-                    Text(
-                      '${set.reps} reps',
+                      setSummary(exercise.exerciseName, set),
                       style: const TextStyle(color: Colors.white),
                     ),
                   ],

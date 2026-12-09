@@ -1,3 +1,6 @@
+import 'exercise_renames.dart';
+import 'exercise_type.dart';
+
 class Workout {
   final DateTime date;
   final List<ExerciseEntry> exercises;
@@ -21,10 +24,9 @@ class Workout {
   );
 
   double get totalVolume => exercises.fold(
-    0,
-    (total, exercise) =>
-        total +
-        exercise.sets.fold(0, (sum, set) => sum + set.reps * set.weight),
+    0.0,
+    (t, e) =>
+        t + e.sets.fold(0.0, (s, set) => s + setVolume(e.exerciseName, set)),
   );
 
   Map<String, dynamic> toJson() {
@@ -67,7 +69,7 @@ class ExerciseEntry {
 
   factory ExerciseEntry.fromJson(Map<String, dynamic> json) {
     return ExerciseEntry(
-      exerciseName: json['exerciseName'] as String,
+      exerciseName: currentExerciseName(json['exerciseName'] as String),
       sets: (json['sets'] as List)
           .map((set) => WorkoutSet.fromJson(set))
           .toList(),
@@ -82,10 +84,12 @@ class WorkoutSet {
   double weight;
   bool isCompleted;
   WorkoutSetType type;
+  int seconds;
 
   WorkoutSet({
     this.reps = 0,
     this.weight = 0,
+    this.seconds = 0,
     this.isCompleted = false,
     this.type = WorkoutSetType.normal,
   });
@@ -96,6 +100,7 @@ class WorkoutSet {
       'weight': weight,
       'isCompleted': isCompleted,
       'type': type.name,
+      'seconds': seconds,
     };
   }
 
@@ -108,6 +113,7 @@ class WorkoutSet {
         (type) => type.name == json['type'],
         orElse: () => WorkoutSetType.normal,
       ),
+      seconds: json['seconds'] as int? ?? 0,
     );
   }
 }

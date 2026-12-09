@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fitmeadi/providers/workout_provider.dart';
 import 'package:fitmeadi/exerciselist.dart';
 import 'exercise_log_screen.dart';
+import '../models/exercise_type.dart';
 
 class HistoryScreen extends StatefulWidget {
   final DateTime date;
@@ -34,7 +35,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   margin: const EdgeInsets.only(bottom: 16),
                   child: ListTile(
                     title: Text(entry.exerciseName, style: textTheme.titleMedium),
-                    subtitle: Text(entry.sets.map((s) => '${s.reps}×${s.weight}kg').join(', ')),
+                    subtitle: Text(entry.sets
+                      .map((s) => setSummary(entry.exerciseName, s))
+                      .join(' · ')),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
                       await Navigator.push(

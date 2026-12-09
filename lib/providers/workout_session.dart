@@ -109,6 +109,7 @@ class WorkoutSession extends ChangeNotifier {
     WorkoutSet set, {
     required int reps,
     required double weight,
+    int seconds = 0,
   }) async {
     if (_activeWorkout?.exercises.contains(exercise) != true ||
         !exercise.sets.contains(set)) {
@@ -117,7 +118,8 @@ class WorkoutSession extends ChangeNotifier {
 
     set
       ..reps = reps
-      ..weight = weight;
+      ..weight = weight
+      ..seconds = seconds;
     notifyListeners();
     await _persist();
   }
